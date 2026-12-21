@@ -54,7 +54,7 @@ Opening `index.html` directly may work in some browsers, but a local server is r
 
 Place a genuine screenshot of the running galaxy at `assets/galaxy-screenshot.png`, then uncomment this line to show it on the repository page:
 
-![3D Galaxy Screenshot](Galaxy.png)
+![3D Galaxy Screenshot](Screenshot 2026-12-22 003927.png)
 
 ## About the creator
 
