@@ -7,7 +7,7 @@ An interactive, full-screen procedural 3D spiral galaxy created by **FTCyberNox*
 **Creator:** FTCyberNox  
 **Name variants:** Muhammad Faisal Rehman · M Faisal Rehman  
 **Location:** Kamalia, Pakistan  
-**Institution keyword:** University of Kamalia *(use the institution's official name here if it is different)*
+**Institution keyword:** University of Kamalia (UKM)
 
 ## Features
 
@@ -54,7 +54,7 @@ Opening `index.html` directly may work in some browsers, but a local server is r
 
 Place a genuine screenshot of the running galaxy at `assets/galaxy-screenshot.png`, then uncomment this line to show it on the repository page:
 
-<!-- ![Cinema 3D Galaxy](assets/galaxy-screenshot.png) -->
+![3D Galaxy Screenshot](Galaxy.png)
 
 ## About the creator
 
