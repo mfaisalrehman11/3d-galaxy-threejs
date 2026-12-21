@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Cinema 3D Galaxy</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #020106;
+      cursor: grab;
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    body:active { cursor: grabbing; }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* Compact 3D Top-Left Brand Badge (Notch/Safe-Area friendly) */
+    .brand-3d {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 10;
+      pointer-events: none;
+      user-select: none;
+      perspective: 500px;
+    }
+    .brand-3d__text {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: clamp(0.85rem, 2.2vw, 1.25rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(125deg, #2aff9d 0%, #00e5ff 55%, #3b82f6 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      transform: rotateX(10deg) rotateY(-14deg) translateZ(0);
+      transform-style: preserve-3d;
+      filter:
+        drop-shadow(0 2px 0 #054a42)
+        drop-shadow(0 4px 0 #03263d)
+        drop-shadow(0 0 12px rgba(0, 229, 255, 0.45));
+      transition: transform 0.25s ease-out;
+    }
+    .brand-3d__cap {
+      font-size: 1.24em;
+      line-height: 1;
+    }
+    .brand-3d__sub {
+      font-size: 0.78em;
+      letter-spacing: 0.05em;
+      opacity: 0.94;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand-3d" aria-hidden="true">
+    <span class="brand-3d__text" id="brandText">
+      <span class="brand-3d__cap">F</span>
+      <span class="brand-3d__cap">T</span>
+      <span class="brand-3d__cap">C</span>
+      <span class="brand-3d__sub">yber</span>
+      <span class="brand-3d__cap">N</span>
+      <span class="brand-3d__sub">ox</span>
+    </span>
+  </div>
+  <canvas id="webgl"></canvas>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const isMobile = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+    const canvas = document.getElementById("webgl");
+    const brandText = document.getElementById("brandText");
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      isMobile ? 62 : 54,
+      window.innerWidth / window.innerHeight,
+      0.05,
+      300
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isMobile,
+      powerPreference: isMobile ? "default" : "high-performance"
+    });
+
+    const getPixelRatio = () => Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(getPixelRatio());
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+
+    // 1. Custom Shader Spiral Galaxy (Adaptive count for mobile & desktop)
+    const count = isMobile ? 45000 : 95000;
+    const branches = 5;
+    const maxRadius = 8.8;
+
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const scales = new Float32Array(count);
+    const radii = new Float32Array(count);
+    const angles = new Float32Array(count);
+    const speeds = new Float32Array(count);
+    const phases = new Float32Array(count);
+
+    const cCore = new THREE.Color("#ffe8bd");
+    const cInner = new THREE.Color("#ff7eb8");
+    const cMid = new THREE.Color("#a96bff");
+    const cOuter = new THREE.Color("#4ea8ff");
+    const cDust = new THREE.Color("#1a0e2b");
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const r = Math.pow(Math.random(), 0.74) * maxRadius;
+      const arm = (i % branches) * ((Math.PI * 2) / branches);
+      const twist = r * 1.2;
+
+      const spread = (0.11 + r * 0.078) * Math.pow(Math.random(), 1.6);
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      const angle = arm + twist + spread * sign;
+
+      const thickness = (0.95 / (1 + r * 0.55)) * (Math.random() - 0.5) * 1.25;
+
+      positions[i3]     = Math.cos(angle) * r;
+      positions[i3 + 1] = thickness;
+      positions[i3 + 2] = Math.sin(angle) * r;
+
+      radii[i] = r;
+      angles[i] = angle;
+      phases[i] = Math.random() * Math.PI * 2;
+      speeds[i] = (0.14 / (0.42 + r * 0.45)) * (0.86 + Math.random() * 0.28);
+
+      const t = r / maxRadius;
+      const col = new THREE.Color();
+      if (t < 0.22) col.copy(cCore).lerp(cInner, t / 0.22);
+      else if (t < 0.58) col.copy(cInner).lerp(cMid, (t - 0.22) / 0.36);
+      else col.copy(cMid).lerp(cOuter, (t - 0.58) / 0.42);
+
+      if (Math.random() < 0.07 && r > 1.4) {
+        col.lerp(cDust, 0.55);
+      } else if (Math.random() < 0.05) {
+        col.lerp(new THREE.Color("#ffffff"), 0.7);
+      }
+
+      colors[i3]     = col.r;
+      colors[i3 + 1] = col.g;
+      colors[i3 + 2] = col.b;
+
+      scales[i] = (Math.random() < 0.025 ? 2.6 : 0.78) * (0.55 + Math.random() * 0.8);
+    }
+
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("aScale", new THREE.BufferAttribute(scales, 1));
+    geo.setAttribute("aRadius", new THREE.BufferAttribute(radii, 1));
+    geo.setAttribute("aAngle", new THREE.BufferAttribute(angles, 1));
+    geo.setAttribute("aSpeed", new THREE.BufferAttribute(speeds, 1));
+    geo.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+
+    const galaxyMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: getPixelRatio() },
+        uPointBoost: { value: isMobile ? 34.0 : 30.0 }
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform float uPointBoost;
+        attribute vec3 aColor;
+        attribute float aScale;
+        attribute float aRadius;
+        attribute float aAngle;
+        attribute float aSpeed;
+        attribute float aPhase;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          float newAngle = aAngle + uTime * aSpeed;
+          vec3 pos = position;
+          pos.x = cos(newAngle) * aRadius;
+          pos.z = sin(newAngle) * aRadius;
+
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+
+          float twinkle = 0.78 + 0.22 * sin(uTime * 1.6 + aPhase + aRadius * 2.6);
+          float coreBoost = 1.0 + 1.15 * exp(-aRadius * 0.68);
+
+          vColor = aColor * coreBoost;
+          vAlpha = twinkle * smoothstep(130.0, 2.0, -mvPosition.z);
+
+          gl_PointSize = aScale * uPointBoost * uPixelRatio * (1.0 / max(0.45, -mvPosition.z));
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float glow = pow(1.0 - d * 2.0, 2.1);
+          gl_FragColor = vec4(vColor * glow * 1.15, glow * vAlpha);
+        }
+      `
+    });
+
+    const galaxy = new THREE.Points(geo, galaxyMat);
+    scene.add(galaxy);
+
+    // 2. Core Glow + Volumetric Nebula Clouds
+    function makeNebulaTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      g.addColorStop(0.0, "rgba(255, 232, 248, 0.42)");
+      g.addColorStop(0.35, "rgba(182, 96, 255, 0.20)");
+      g.addColorStop(0.7, "rgba(72, 130, 255, 0.08)");
+      g.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const nebulaTex = makeNebulaTexture();
+
+    const coreGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: nebulaTex,
+        color: 0xffdfb0,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    coreGlow.scale.set(6.8, 6.8, 1);
+    scene.add(coreGlow);
+
+    const nebulaGroup = new THREE.Group();
+    const nebulaColors = [0xff8ad8, 0x9d5cff, 0x4aa3ff, 0xffc88a];
+    const nebulaCount = isMobile ? 24 : 42;
+
+    for (let i = 0; i < nebulaCount; i++) {
+      const r = Math.random() * 6.5;
+      const a = Math.random() * Math.PI * 2;
+      const mat = new THREE.SpriteMaterial({
+        map: nebulaTex,
+        color: nebulaColors[i % nebulaColors.length],
+        transparent: true,
+        opacity: (isMobile ? 0.12 : 0.09) + Math.random() * 0.07,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(Math.cos(a) * r, (Math.random() - 0.5) * 0.65, Math.sin(a) * r);
+      const s = 3.6 + Math.random() * 4.6;
+      sp.scale.set(s, s, 1);
+      nebulaGroup.add(sp);
+    }
+    scene.add(nebulaGroup);
+
+    // 3. Soft Deep Space Starfield
+    function makeStarTexture() {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+      g.addColorStop(0.0, "rgba(255, 255, 255, 1)");
+      g.addColorStop(0.4, "rgba(220, 235, 255, 0.55)");
+      g.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const bgCount = isMobile ? 3200 : 6500;
+    const bgPos = new Float32Array(bgCount * 3);
+    const bgCol = new Float32Array(bgCount * 3);
+    const starPalette = [new THREE.Color("#eef4ff"), new THREE.Color("#ffd9b8"), new THREE.Color("#bfd6ff")];
+
+    for (let i = 0; i < bgCount; i++) {
+      const rad = 32 + Math.random() * 115;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      bgPos[i * 3]     = rad * Math.sin(phi) * Math.cos(theta);
+      bgPos[i * 3 + 1] = rad * Math.cos(phi);
+      bgPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+
+      const c = starPalette[i % starPalette.length];
+      bgCol[i * 3]     = c.r;
+      bgCol[i * 3 + 1] = c.g;
+      bgCol[i * 3 + 2] = c.b;
+    }
+
+    const bgGeo = new THREE.BufferGeometry();
+    bgGeo.setAttribute("position", new THREE.BufferAttribute(bgPos, 3));
+    bgGeo.setAttribute("color", new THREE.BufferAttribute(bgCol, 3));
+
+    const bgMat = new THREE.PointsMaterial({
+      size: 0.52,
+      map: makeStarTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    scene.add(new THREE.Points(bgGeo, bgMat));
+
+    // 4. Slow Shooting Stars / Meteors
+    const meteors = [];
+    for (let i = 0; i < 3; i++) {
+      const mGeo = new THREE.BufferGeometry();
+      const mPos = new Float32Array(6);
+      mGeo.setAttribute("position", new THREE.BufferAttribute(mPos, 3));
+      const mMat = new THREE.LineBasicMaterial({
+        color: 0xf4e8ff,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending
+      });
+      const line = new THREE.Line(mGeo, mMat);
+      scene.add(line);
+      meteors.push({
+        line,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        life: 0,
+        maxLife: 2.2
+      });
+    }
+
+    function resetMeteor(m) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 8 + Math.random() * 9;
+      m.pos.set(Math.cos(angle) * dist, 2.5 + Math.random() * 4, Math.sin(angle) * dist);
+      m.vel.set(
+        -m.pos.x * 0.11 + (Math.random() - 0.5) * 2.4,
+        -0.95 - Math.random() * 1.1,
+        -m.pos.z * 0.11 + (Math.random() - 0.5) * 2.4
+      );
+      m.life = 0;
+      m.maxLife = 1.8 + Math.random() * 1.8;
+    }
+    meteors.forEach((m, idx) => {
+      resetMeteor(m);
+      m.life = idx * 0.9;
+    });
+
+    // 5. Cinematic Camera + Mouse Drag + Mobile Touch & Pinch-to-Zoom
+    let manualOverride = false;
+    let overrideTimer = null;
+    let isDragging = false;
+    let px = 0, py = 0;
+    let yaw = 0, pitch = 0.52, zoom = isMobile ? 16.0 : 12.5;
+    let curYaw = 0, curPitch = 0.52, curZoom = isMobile ? 17.5 : 14.2;
+
+    const activePointers = new Map();
+    let prevPinchDist = null;
+
+    function triggerManual() {
+      manualOverride = true;
+      clearTimeout(overrideTimer);
+      overrideTimer = setTimeout(() => { manualOverride = false; }, 6500);
+    }
+
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      const dx = pts[0].x - pts[1].x;
+      const dy = pts[0].y - pts[1].y;
+      return Math.hypot(dx, dy);
+    }
+
+    window.addEventListener("pointerdown", (e) => {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1) {
+        isDragging = true;
+        px = e.clientX;
+        py = e.clientY;
+      } else if (activePointers.size === 2) {
+        isDragging = false;
+        prevPinchDist = getPinchDistance();
+      }
+      triggerManual();
+    });
+
+    function onPointerEnd(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) prevPinchDist = null;
+      if (activePointers.size === 1) {
+        const remaining = Array.from(activePointers.values())[0];
+        px = remaining.x;
+        py = remaining.y;
+        isDragging = true;
+      } else {
+        isDragging = false;
+      }
+    }
+
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
+
+    window.addEventListener("pointermove", (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Subtle 3D Badge Tilt
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = (e.clientY / window.innerHeight) * 2 - 1;
+      if (brandText) {
+        const ry = -14 + nx * 12;
+        const rx = 10 - ny * 10;
+        brandText.style.transform = `rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg)`;
+      }
+
+      // Pinch-to-Zoom (2 fingers on mobile)
+      if (activePointers.size === 2) {
+        const dist = getPinchDistance();
+        if (prevPinchDist !== null) {
+          const delta = prevPinchDist - dist;
+          zoom = Math.max(3.2, Math.min(26, zoom + delta * 0.04));
+          triggerManual();
+        }
+        prevPinchDist = dist;
+        return;
+      }
+
+      // Single finger / Mouse drag rotate
+      if (!isDragging) return;
+      const sensitivity = isMobile ? 0.006 : 0.0045;
+      yaw += (e.clientX - px) * sensitivity;
+      pitch = Math.max(-1.25, Math.min(1.25, pitch + (e.clientY - py) * sensitivity));
+      px = e.clientX;
+      py = e.clientY;
+    }, { passive: true });
+
+    window.addEventListener("wheel", (e) => {
+      zoom = Math.max(3.2, Math.min(26, zoom + e.deltaY * 0.006));
+      triggerManual();
+    }, { passive: true });
+
+    function handleResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      const pr = getPixelRatio();
+      renderer.setPixelRatio(pr);
+      galaxyMat.uniforms.uPixelRatio.value = pr;
+    }
+
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", () => setTimeout(handleResize, 120));
+
+    const clock = new THREE.Clock();
+    let prevElapsed = 0;
+
+    function animate() {
+      const elapsed = clock.getElapsedTime();
+      const dt = Math.min(0.05, elapsed - prevElapsed);
+      prevElapsed = elapsed;
+
+      galaxyMat.uniforms.uTime.value = elapsed * 0.16;
+      nebulaGroup.rotation.y = elapsed * 0.012;
+      coreGlow.material.opacity = 0.38 + Math.sin(elapsed * 0.7) * 0.05;
+
+      for (const m of meteors) {
+        m.life += dt;
+        if (m.life > m.maxLife) resetMeteor(m);
+        m.pos.addScaledVector(m.vel, dt);
+
+        const tail = m.pos.clone().addScaledVector(m.vel, -0.24);
+        const arr = m.line.geometry.attributes.position.array;
+        arr[0] = m.pos.x; arr[1] = m.pos.y; arr[2] = m.pos.z;
+        arr[3] = tail.x; arr[4] = tail.y; arr[5] = tail.z;
+        m.line.geometry.attributes.position.needsUpdate = true;
+        m.line.material.opacity = Math.sin((m.life / m.maxLife) * Math.PI) * 0.75;
+      }
+
+      let targetYaw = yaw;
+      let targetPitch = pitch;
+      let targetDist = zoom;
+
+      if (!manualOverride) {
+        targetYaw = elapsed * 0.085;
+        targetPitch = 0.28 + Math.sin(elapsed * 0.15) * 0.42;
+        const wave = 0.5 - 0.5 * Math.cos(elapsed * 0.11);
+        targetDist = (isMobile ? 17.5 : 14.8) - wave * 9.5;
+      }
+
+      const damp = 1 - Math.exp(-dt * 2.4);
+      curYaw += (targetYaw - curYaw) * damp;
+      curPitch += (targetPitch - curPitch) * damp;
+      curZoom += (targetDist - curZoom) * damp;
+
+      camera.position.x = Math.cos(curYaw) * Math.cos(curPitch) * curZoom;
+      camera.position.y = Math.sin(curPitch) * curZoom;
+      camera.position.z = Math.sin(curYaw) * Math.cos(curPitch) * curZoom;
+      camera.lookAt(0, 0, 0);
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
